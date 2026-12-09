@@ -1,9 +1,12 @@
 from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, Field
 
-app = FastAPI(title="API KRS")
+A = 7  # digit terakhir NIM-mu (kalau 0, isi 5)
 
+app = FastAPI()
+
+# --- Bagian 1 & 4: CORS untuk Next.js ---
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
@@ -11,42 +14,88 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-DATA: list[dict] = [
-    {"kode": "IF25-22014", "nama": "Pengembangan Aplikasi Web", "sks": 3},
-    {"kode": "IF25-22017", "nama": "Pengembangan Aplikasi Mobile", "sks": 3},
-    {"kode": "IF25-21012", "nama": "Basis Data", "sks": 3},
-    {"kode": "IF25-21099", "nama": "Kerja Praktik", "sks": 2},
+# --- Data sementara di list Python (P12 pindah ke PostgreSQL) ---
+matkul_db = [
+    {"kode": "IF3110", "nama": "Pemrograman Web", "sks": 3},
+    {"kode": "IF3133", "nama": "Sistem Informasi", "sks": 3},
+    {"kode": "IF2121", "nama": "Basis Data", "sks": 4},
 ]
 
-@app.get("/")
-def beranda():
-    return {"pesan": "API KRS berjalan"}
 
-@app.get("/matkul")
-def daftar(sks: int | None = None, batas: int = 5 + A):
-    hasil = [m for m in DATA if sks is None or m["sks"] == sks]
-    return hasil[:batas]
-
-@app.get("/matkul/{kode}")
-def detail(kode: str):
-    for m in DATA:
-        if m["kode"] == kode:
-            return m
-    raise HTTPException(status_code=404, detail=f"Mata kuliah {kode} tidak ditemukan")
-
+# --- Bagian 3: model data ---
 class MatkulIn(BaseModel):
-    kode: str = Field(pattern=r"^IF\d{2}-\d{5}$")
-    nama: str = Field(min_length=3)
+    kode: str = Field(min_length=3, max_length=10)
+    nama: str = Field(min_length=3, max_length=100)
     sks: int = Field(ge=1, le=6)
 
 
-@app.post("/matkul", status_code=201)
-def tambah(body: MatkulIn):
-    if any(m["kode"] == body.kode for m in DATA):
-        raise HTTPException(status_code=409, detail=f"Kode {body.kode} sudah ada")
-    baru = body.model_dump()
-    DATA.append(baru)
-    return baru
+class MatkulOut(BaseModel):
+    kode: str
+    nama: str
+    sks: int
 
-# TODO 4: PUT /matkul/{kode} dan DELETE /matkul/{kode} (204)
-# TODO tingkat 3: CORSMiddleware untuk http://localhost:3000
+
+def cari_index(kode: str) -> int:
+    """Kembalikan posisi matkul di list, atau -1 kalau tidak ada."""
+    for i, m in enumerate(matkul_db):
+        if m["kode"] == kode:
+            return i
+    return -1
+
+
+# --- Bagian 1: beranda ---
+@app.get("/")
+def beranda():
+    return {"pesan": "API Mata Kuliah berjalan"}
+
+
+# --- Bagian 2 soal 4 ---
+@app.get("/halo/{nama}")
+def halo(nama: str):
+    return {"pesan": f"Halo, {nama}!"}
+
+
+# --- Bagian 2 soal 1: daftar + query sks opsional + batas bawaan 5 + A ---
+@app.get("/matkul", response_model=list[MatkulOut])
+def daftar_matkul(sks: int | None = None, limit: int = 5 + A):
+    hasil = matkul_db
+    if sks is not None:
+        hasil = [m for m in hasil if m["sks"] == sks]
+    return hasil[:limit]
+
+
+# --- Bagian 2 soal 2: detail, 404 bila tidak ada ---
+@app.get("/matkul/{kode}", response_model=MatkulOut)
+def detail_matkul(kode: str):
+    i = cari_index(kode)
+    if i == -1:
+        raise HTTPException(status_code=404, detail="Mata kuliah tidak ditemukan")
+    return matkul_db[i]
+
+
+# --- Bagian 3 soal 2: tambah, 201; kode ganda 409 ---
+@app.post("/matkul", response_model=MatkulOut, status_code=201)
+def tambah_matkul(data: MatkulIn):
+    if cari_index(data.kode) != -1:
+        raise HTTPException(status_code=409, detail="Kode sudah ada")
+    matkul_db.append(data.model_dump())
+    return data
+
+
+# --- Bagian 3 soal 4: ubah, 404 bila tidak ada ---
+@app.put("/matkul/{kode}", response_model=MatkulOut)
+def ubah_matkul(kode: str, data: MatkulIn):
+    i = cari_index(kode)
+    if i == -1:
+        raise HTTPException(status_code=404, detail="Mata kuliah tidak ditemukan")
+    matkul_db[i] = data.model_dump()
+    return data
+
+
+# --- Bagian 4 soal 1: hapus, 204; 404 bila tidak ada ---
+@app.delete("/matkul/{kode}", status_code=204)
+def hapus_matkul(kode: str):
+    i = cari_index(kode)
+    if i == -1:
+        raise HTTPException(status_code=404, detail="Mata kuliah tidak ditemukan")
+    matkul_db.pop(i)
