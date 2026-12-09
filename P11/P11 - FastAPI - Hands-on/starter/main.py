@@ -2,11 +2,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 
-A = 7  # digit terakhir NIM-mu (kalau 0, isi 5)
+A = 7
 
 app = FastAPI()
 
-# --- Bagian 1 & 4: CORS untuk Next.js ---
 app.add_middleware(
     CORSMiddleware,
     allow_origins=["http://localhost:3000"],
@@ -14,7 +13,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# --- Data sementara di list Python (P12 pindah ke PostgreSQL) ---
 matkul_db = [
     {"kode": "IF3110", "nama": "Pemrograman Web", "sks": 3},
     {"kode": "IF3133", "nama": "Sistem Informasi", "sks": 3},
@@ -22,7 +20,6 @@ matkul_db = [
 ]
 
 
-# --- Bagian 3: model data ---
 class MatkulIn(BaseModel):
     kode: str = Field(min_length=3, max_length=10)
     nama: str = Field(min_length=3, max_length=100)
@@ -43,19 +40,16 @@ def cari_index(kode: str) -> int:
     return -1
 
 
-# --- Bagian 1: beranda ---
 @app.get("/")
 def beranda():
     return {"pesan": "API Mata Kuliah berjalan"}
 
 
-# --- Bagian 2 soal 4 ---
 @app.get("/halo/{nama}")
 def halo(nama: str):
     return {"pesan": f"Halo, {nama}!"}
 
 
-# --- Bagian 2 soal 1: daftar + query sks opsional + batas bawaan 5 + A ---
 @app.get("/matkul", response_model=list[MatkulOut])
 def daftar_matkul(sks: int | None = None, limit: int = 5 + A):
     hasil = matkul_db
@@ -64,7 +58,6 @@ def daftar_matkul(sks: int | None = None, limit: int = 5 + A):
     return hasil[:limit]
 
 
-# --- Bagian 2 soal 2: detail, 404 bila tidak ada ---
 @app.get("/matkul/{kode}", response_model=MatkulOut)
 def detail_matkul(kode: str):
     i = cari_index(kode)
@@ -73,7 +66,6 @@ def detail_matkul(kode: str):
     return matkul_db[i]
 
 
-# --- Bagian 3 soal 2: tambah, 201; kode ganda 409 ---
 @app.post("/matkul", response_model=MatkulOut, status_code=201)
 def tambah_matkul(data: MatkulIn):
     if cari_index(data.kode) != -1:
@@ -82,7 +74,6 @@ def tambah_matkul(data: MatkulIn):
     return data
 
 
-# --- Bagian 3 soal 4: ubah, 404 bila tidak ada ---
 @app.put("/matkul/{kode}", response_model=MatkulOut)
 def ubah_matkul(kode: str, data: MatkulIn):
     i = cari_index(kode)
@@ -92,7 +83,6 @@ def ubah_matkul(kode: str, data: MatkulIn):
     return data
 
 
-# --- Bagian 4 soal 1: hapus, 204; 404 bila tidak ada ---
 @app.delete("/matkul/{kode}", status_code=204)
 def hapus_matkul(kode: str):
     i = cari_index(kode)
